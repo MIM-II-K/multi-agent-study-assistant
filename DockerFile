@@ -1,0 +1,35 @@
+# Production image. Railway (and most hosts) inject $PORT; locally it defaults to 8501.
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    DATA_DIR=/data
+
+WORKDIR /app
+
+COPY requirements.txt .
+# CPU-only torch first, so sentence-transformers doesn't pull ~2 GB of CUDA libraries.
+RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
+ && pip install -r requirements.txt
+
+# Bake the embedding model into the image so the first upload doesn't wait for a download.
+ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+ENV EMBEDDING_MODEL=${EMBEDDING_MODEL} \
+    HF_HOME=/opt/hf-cache
+RUN python -c "import os; from sentence_transformers import SentenceTransformer; SentenceTransformer(os.environ['EMBEDDING_MODEL'], device='cpu')" \
+ && chmod -R a+rX /opt/hf-cache
+
+COPY app ./app
+COPY scripts ./scripts
+COPY .streamlit ./.streamlit
+
+RUN useradd --create-home --uid 10001 appuser && mkdir -p /data && chown appuser:appuser /data
+USER appuser
+
+EXPOSE 8501
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8501\")}/_stcore/health', timeout=4)"
+
+CMD ["sh", "-c", "streamlit run app/main.py --server.port=${PORT:-8501} --server.address=0.0.0.0"]

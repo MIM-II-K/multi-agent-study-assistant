@@ -1,0 +1,12 @@
+[server]
+headless = true
+enableXsrfProtection = true
+# Megabytes. The app enforces its own (configurable) limit on top of this.
+maxUploadSize = 25
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false

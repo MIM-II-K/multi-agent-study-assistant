@@ -1,0 +1,20 @@
+# Runtime dependencies, pinned to the versions tested.
+# Phase 1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+email-validator==2.4.0
+pymongo==4.20.1
+bcrypt==5.0.0
+httpx==0.28.1
+streamlit==1.67.0
+pandas==3.1.1
+# Phase 2: PDF processing, embeddings, vector search
+pymupdf==2.1
+numpy==2.5.5
+faiss-cpu==1.16.0
+filelock==4.3.1
+# sentence-transformers pulls in torch. On Linux servers, install the CPU build of torch first to avoid
+# ~2 GB of CUDA libraries:  pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+sentence-transformers==6.3.0
+# Phase 3: agent orchestration
+langgraph==1.2.24

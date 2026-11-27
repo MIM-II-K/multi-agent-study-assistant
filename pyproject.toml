@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multi-agent-study-assistant"
+version = "0.1.0"
+description = "Multi-agent AI study assistant: grounded Q&A, quizzes, performance analytics and study plans from your own course materials."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "pydantic>=2.13,<3",
+    "pydantic-settings>=2.16,<3",
+    "email-validator>=2.2,<3",
+    "pymongo>=4.20,<5",
+    "bcrypt>=5,<6",
+    "httpx>=0.28,<1",
+    "streamlit>=1.67,<2",
+    "pandas>=3,<4",
+    "pymupdf>=2.1,<3",
+    "numpy>=2,<3",
+    "faiss-cpu>=1.16,<2",
+    "filelock>=3.16",
+    "sentence-transformers>=6,<7",
+    "langgraph>=1.2.24,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9,<10", "mongomock>=4.3,<5", "ruff>=0.17"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "mongo: needs a real MongoDB (MONGODB_URI_TEST)",
+    "llm: calls the real LLM provider (LLM_API_KEY)",
+    "embeddings: downloads the real embedding model",
+]
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S107"]

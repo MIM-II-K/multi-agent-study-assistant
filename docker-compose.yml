@@ -1,0 +1,33 @@
+# Local stack: the app plus a MongoDB container, so you can run everything without Atlas.
+#   docker compose up --build      → http://localhost:8501
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    depends_on:
+      mongo:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      DATA_DIR: /data
+    ports:
+      - "8501:8501"
+    volumes:
+      - app-data:/data
+
+volumes:
+  mongo-data:
+  app-data:
