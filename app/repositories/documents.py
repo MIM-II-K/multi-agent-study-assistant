@@ -92,6 +92,13 @@ class ChunkRepository(Repository[DocumentChunk]):
             "course_id": self._oid(course_id, "course"), "vector_id": {"$in": list(vector_ids)}}))}
         return [found[v] for v in vector_ids if v in found]
 
+    def get_many(self, user_id: Any, chunk_ids: list[Any]) -> dict[str, DocumentChunk]:
+        """Chunks by id, keyed by the id as a string. Ids that don't exist (or aren't this student's) are absent."""
+        if not chunk_ids:
+            return {}
+        query = self._scoped(user_id, {"_id": {"$in": [self._oid(c, "chunk") for c in chunk_ids]}})
+        return {str(c.id): c for c in self._iter(query)}
+
     def list_for_document(self, user_id: Any, document_id: Any) -> list[DocumentChunk]:
         return list(self._iter(self._scoped(user_id, {"document_id": self._oid(document_id, "document")}),
                                sort=[("chunk_index", 1)]))

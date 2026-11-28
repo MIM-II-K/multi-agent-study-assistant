@@ -1,7 +1,7 @@
 """Opt-in suites against real services. Skipped unless the environment provides credentials.
 
     MONGODB_URI_TEST=... pytest -m mongo     # uses a throwaway database that is dropped afterwards
-    LLM_API_KEY=...      pytest -m llm       # one small, cheap request to the configured Gemini model
+    RUN_LLM_TESTS=1      pytest -m llm       # needs LLM_API_KEY; a few small requests to the configured model
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from app.config.settings import Settings
 from app.core.errors import ConflictError
 from app.database.setup import ensure_schema
 from app.llm.base import ChatMessage, LLMRequest
-from app.llm.errors import LLMAuthError, LLMError, LLMUnavailable
+from app.llm.errors import LLMAuthError, LLMError, LLMQuotaExhausted, LLMUnavailable
 from app.llm.factory import build_llm_client
 from app.llm.structured import complete_structured
 from app.repositories.courses import CourseRepository
@@ -77,13 +77,15 @@ class Capital(BaseModel):
 def _retrying[T](call: Callable[[], T], attempts: int = 4, first_delay_s: float = 2.0) -> T:
     """Retry temporary provider errors (overload 503, rate limit 429, timeouts) with backoff.
 
-    If Gemini is still unavailable after the last attempt the test is skipped, not failed: that is the
-    provider's state, not a defect here. Errors that are not temporary (bad key, bad request) still fail.
+    If Gemini is still unavailable after the last attempt, or the key's quota is used up, the test is skipped,
+    not failed: that is the provider's state, not a defect here. Other errors (bad key, bad request) still fail.
     """
     delay = first_delay_s
     for attempt in range(1, attempts + 1):
         try:
             return call()
+        except LLMQuotaExhausted as exc:
+            pytest.skip(f"Gemini quota used up: {exc.user_message}")
         except LLMError as exc:
             if not exc.retryable:
                 raise
@@ -127,6 +129,17 @@ class TestRetryHelper:
 
         with pytest.raises(pytest.skip.Exception, match="temporarily unavailable"):
             _retrying(call, attempts=2, first_delay_s=0)
+
+    def test_used_up_quota_skips_without_retrying(self) -> None:
+        calls = {"n": 0}
+
+        def call() -> str:
+            calls["n"] += 1
+            raise LLMQuotaExhausted("429 per day", user_message="limit reached")
+
+        with pytest.raises(pytest.skip.Exception, match="quota used up"):
+            _retrying(call, first_delay_s=0)
+        assert calls["n"] == 1
 
     def test_permanent_errors_still_fail(self) -> None:
         def call() -> str:

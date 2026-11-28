@@ -27,6 +27,21 @@ class LLMRateLimited(LLMError):
         self.retry_after_s = retry_after_s
 
 
+class LLMQuotaExhausted(LLMError):
+    """A usage limit that won't clear within a retry window (for example the free tier's requests per day).
+
+    Not retryable: retrying only adds delay, and each attempt counts against the limit again.
+    """
+
+    code = "llm_quota_exhausted"
+    default_user_message = ("The AI service's request limit has been reached. "
+                            "Try again later, or raise the limit in Google AI Studio.")
+
+    def __init__(self, message: str = "", *, retry_after_s: float | None = None, **kwargs: object) -> None:
+        super().__init__(message, **kwargs)  # type: ignore[arg-type]
+        self.retry_after_s = retry_after_s
+
+
 class LLMUnavailable(LLMError):
     code = "llm_unavailable"
     retryable = True

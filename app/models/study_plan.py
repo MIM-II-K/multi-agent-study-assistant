@@ -37,6 +37,7 @@ class PlanBasis(BaseModel):
     performance_summary_id: PyObjectId | None = None
     goal_ids: list[str] = Field(default_factory=list)
     minutes_per_day: int = Field(ge=15, le=480)
+    study_days: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4])  # 0 = Monday
     start_date: CalendarDate
     end_date: CalendarDate
 
@@ -62,6 +63,9 @@ class StudyPlan(OwnedModel):
     supersedes_id: PyObjectId | None = None
     based_on: PlanBasis
     items: list[PlanItem] = Field(default_factory=list, max_length=500)
+    rationale: list[str] = Field(default_factory=list)       # why the time is split this way, written in code
+    change_summary: str | None = None                        # what this version changed, set on updates
+    wording_source: Literal["ai", "rules"] = "rules"         # who wrote the objectives and activities
     change_log: list[ChangeLogEntry] = Field(default_factory=list)
     created_at: AwareDatetime
     superseded_at: AwareDatetime | None = None

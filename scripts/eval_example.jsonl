@@ -1,0 +1,10 @@
+# Example evaluation set. Replace the documents, pages and questions with ones from your own lecture notes.
+# Aim for 15-30 answerable questions across your documents plus 5-10 that the notes cannot answer.
+{"question": "Which graph traversal uses a queue?", "expected": [{"document": "lecture4.pdf", "page": 1}]}
+{"question": "Why does BFS find shortest paths in unweighted graphs?", "expected": [{"document": "lecture4.pdf", "page": 1}]}
+{"question": "What data structure does depth-first search use?", "expected": [{"document": "lecture4.pdf", "page": 2}]}
+{"question": "How can you detect cycles in a directed graph?", "expected": [{"document": "lecture4.pdf", "page": 2}]}
+{"question": "What is memoisation?", "expected": [{"document": "lecture4.pdf", "page": 3}]}
+{"question": "Give an example of a dynamic programming problem.", "expected": [{"document": "lecture4.pdf", "page": 3}]}
+{"question": "Who won the 2018 football World Cup?", "unanswerable": true}
+{"question": "What were the causes of the French Revolution?", "unanswerable": true}

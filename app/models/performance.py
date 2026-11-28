@@ -10,6 +10,7 @@ from app.models.base import OwnedModel, TopicId
 Trend = Literal["improving", "declining", "stable", "insufficient_data"]
 TopicStatus = Literal["weak", "developing", "strong", "insufficient_data"]
 InsightKind = Literal["weakness", "strength", "improvement", "decline", "coverage_gap", "practice_more"]
+InsightSource = Literal["ai", "rules"]
 
 
 class SummarySource(BaseModel):
@@ -54,3 +55,4 @@ class PerformanceSummary(OwnedModel):
     overall: OverallStats
     topics: list[TopicStats] = Field(default_factory=list)
     insights: list[InsightRecord] = Field(default_factory=list)
+    insights_source: InsightSource = "rules"   # "ai": written by the LLM and checked; "rules": templates in code

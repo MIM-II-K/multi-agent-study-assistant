@@ -3,8 +3,8 @@
 The UI asks for a container; tests build one with mongomock, a FixedClock and a FakeLLM. Nothing
 else constructs repositories or clients, so swapping an implementation happens in one place.
 
-Phase 2 version: adds courses, document ingestion, the vector index and retrieval. Later phases
-replace this file to add their services.
+Phase 6 version: adds the Study Planner Agent and the plan service, on top of the Performance Analysis,
+Quiz and Research Agents, the orchestrator, and Phase 2's courses, documents, vector index and retrieval.
 """
 
 from __future__ import annotations
@@ -15,12 +15,18 @@ from typing import Any
 
 from pymongo.database import Database
 
+from app.agents.performance_agent import PerformanceAgent
+from app.agents.planner_agent import PlannerAgent
+from app.agents.quiz_agent import QuizAgent
+from app.agents.research_agent import ResearchAgent
 from app.config.settings import Settings
 from app.core.clock import Clock, SystemClock
 from app.database import schema as s
 from app.database.client import create_client, get_database, ping
 from app.database.setup import ensure_schema
 from app.llm.base import LLMClient
+from app.orchestrator.graph import Orchestrator
+from app.orchestrator.tracing import RecordingLLM
 from app.processing.embeddings import Embedder, build_embedder
 from app.processing.file_store import FileStore
 from app.processing.vector_store import FaissVectorStore
@@ -34,6 +40,10 @@ from app.repositories.users import UserRepository
 from app.services.course_service import CourseService
 from app.services.document_service import DocumentService
 from app.services.index_service import IndexService
+from app.services.performance_service import PerformanceService
+from app.services.plan_service import PlanService
+from app.services.quiz_service import QuizService
+from app.services.research_service import ResearchService
 from app.services.retrieval_service import RetrievalService
 from app.services.user_service import UserService
 
@@ -120,6 +130,55 @@ class AppContainer:
         return CourseService(courses=r.courses, documents=r.documents, chunks=r.chunks,
                              document_service=self.documents, index=self.index, store=self.vector_store,
                              embedder=self.embedder, settings=self.settings, clock=self.clock)
+
+    @cached_property
+    def research_agent(self) -> ResearchAgent:
+        # Agents get a RecordingLLM so every call's tokens and latency land in the node's trace.
+        return ResearchAgent(self.retrieval, RecordingLLM(self.llm), self.settings)
+
+    @cached_property
+    def quiz_agent(self) -> QuizAgent:
+        r = self.repos
+        return QuizAgent(quizzes=r.quizzes, attempts=r.attempts, chunks=r.chunks, documents=r.documents,
+                         llm=RecordingLLM(self.llm), settings=self.settings, clock=self.clock)
+
+    @cached_property
+    def performance_agent(self) -> PerformanceAgent:
+        r = self.repos
+        return PerformanceAgent(attempts=r.attempts, summaries=r.performance, courses=r.courses,
+                                llm=RecordingLLM(self.llm), clock=self.clock)
+
+    @cached_property
+    def planner_agent(self) -> PlannerAgent:
+        r = self.repos
+        return PlannerAgent(plans=r.study_plans, chunks=r.chunks, documents=r.documents, users=r.users,
+                            courses=r.courses, llm=RecordingLLM(self.llm), clock=self.clock)
+
+    @cached_property
+    def orchestrator(self) -> Orchestrator:
+        return Orchestrator(research=self.research_agent, quiz=self.quiz_agent, performance=self.performance_agent,
+                            planner=self.planner_agent, courses=self.repos.courses, logs=self.repos.execution_logs,
+                            settings=self.settings, clock=self.clock)
+
+    @cached_property
+    def research(self) -> ResearchService:
+        return ResearchService(orchestrator=self.orchestrator, conversations=self.repos.conversations,
+                               courses=self.repos.courses, settings=self.settings, clock=self.clock)
+
+    @cached_property
+    def quiz(self) -> QuizService:
+        r = self.repos
+        return QuizService(orchestrator=self.orchestrator, agent=self.quiz_agent, quizzes=r.quizzes,
+                           attempts=r.attempts, courses=r.courses, clock=self.clock)
+
+    @cached_property
+    def performance(self) -> PerformanceService:
+        return PerformanceService(orchestrator=self.orchestrator, agent=self.performance_agent,
+                                  attempts=self.repos.attempts)
+
+    @cached_property
+    def plans(self) -> PlanService:
+        return PlanService(orchestrator=self.orchestrator, agent=self.planner_agent)
 
     @cached_property
     def retrieval(self) -> RetrievalService:

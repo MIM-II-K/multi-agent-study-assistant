@@ -2,7 +2,8 @@
 
 Real-service suites are opt-in by environment variable and skipped otherwise:
   -m mongo        needs MONGODB_URI_TEST (a throwaway database; it is dropped)
-  -m llm          needs LLM_API_KEY
+  -m llm          needs RUN_LLM_TESTS=1 and LLM_API_KEY. A key alone is not enough, so a key exported
+                  in your shell doesn't spend your Gemini quota on every `pytest` run.
   -m embeddings   needs RUN_EMBEDDING_TESTS=1 (downloads the embedding model)
 """
 
@@ -23,15 +24,17 @@ from app.llm.fake import FakeLLM
 
 T0 = datetime(2026, 11, 25, 9, 0, 0, tzinfo=UTC)
 
-OPT_IN = {"mongo": "MONGODB_URI_TEST", "llm": "LLM_API_KEY", "embeddings": "RUN_EMBEDDING_TESTS"}
+OPT_IN: dict[str, tuple[str, ...]] = {"mongo": ("MONGODB_URI_TEST",), "llm": ("RUN_LLM_TESTS", "LLM_API_KEY"),
+                                     "embeddings": ("RUN_EMBEDDING_TESTS",)}
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
-        for marker, env in OPT_IN.items():
+        for marker, required in OPT_IN.items():
             # get_closest_marker, not item.keywords: keywords also contain directory names (tests/unit/llm).
-            if item.get_closest_marker(marker) is not None and not os.environ.get(env):
-                item.add_marker(pytest.mark.skip(reason=f"set {env} to run -m {marker} tests"))
+            missing = [env for env in required if not os.environ.get(env)]
+            if item.get_closest_marker(marker) is not None and missing:
+                item.add_marker(pytest.mark.skip(reason=f"set {' and '.join(required)} to run -m {marker} tests"))
 
 
 @pytest.fixture(autouse=True)

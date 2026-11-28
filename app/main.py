@@ -1,6 +1,6 @@
 """Streamlit entry point: `streamlit run app/main.py`.
 
-Phase 2 version: adds the Courses and Documents pages. Later phases replace this file to add pages.
+Phase 6 version: adds the Study plan page. Later phases replace this file to add pages.
 """
 
 from __future__ import annotations
@@ -15,7 +15,17 @@ if str(_ROOT) not in sys.path:
 
 import streamlit as st  # noqa: E402
 
-from app.ui.pages import account, auth, courses, documents, system_status  # noqa: E402
+from app.ui.pages import (  # noqa: E402
+    account,
+    auth,
+    courses,
+    documents,
+    plan,
+    progress,
+    quiz,
+    research,
+    system_status,
+)
 from app.ui.state import container_or_stop, current_session, sign_out  # noqa: E402
 
 
@@ -41,6 +51,14 @@ def main() -> None:
                 url_path="courses", default=True),
         st.Page(lambda: documents.render(container, session), title="Documents", icon="📄",
                 url_path="documents"),
+        st.Page(lambda: research.render(container, session), title="Research Assistant", icon="💬",
+                url_path="research"),
+        st.Page(lambda: quiz.render(container, session), title="Quiz Centre", icon="📝",
+                url_path="quiz"),
+        st.Page(lambda: progress.render(container, session), title="Progress", icon="📈",
+                url_path="progress"),
+        st.Page(lambda: plan.render(container, session), title="Study plan", icon="🗓️",
+                url_path="plan"),
         st.Page(lambda: account.render(container, session), title="Account", icon="👤",
                 url_path="account"),
         st.Page(lambda: system_status.render(container), title="System status", icon="🩺",

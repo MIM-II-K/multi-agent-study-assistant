@@ -3,6 +3,10 @@
 Uses httpx directly instead of the SDK: one small dependency, full control over timeouts and error
 mapping, and it can be tested offline with httpx.MockTransport.
 
+Errors are mapped to the normalised LLMError types. A 429 is split in two: a short rate limit
+(requests per minute) is retryable, but a daily quota, or any limit Google says lasts longer than
+QUOTA_WAIT_THRESHOLD_S, becomes a non-retryable LLMQuotaExhausted that tells the student how long to wait.
+
 Structured output: the request sets `generationConfig.responseFormat.text` to JSON with a JSON Schema
 (the current documented form). If the API rejects that field as unknown, the adapter retries once
 with the older `responseMimeType` + `responseJsonSchema` fields and remembers the choice.
@@ -12,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
 import time
 from typing import Any
 
@@ -25,6 +30,7 @@ from app.llm.errors import (
     LLMBlocked,
     LLMError,
     LLMInvalidOutput,
+    LLMQuotaExhausted,
     LLMRateLimited,
     LLMTimeout,
     LLMUnavailable,
@@ -77,6 +83,42 @@ def _seconds(value: str | None) -> float | None:
         return float(value) if value is not None else None
     except ValueError:  # Retry-After may also be an HTTP date; treat it as unknown
         return None
+
+
+# A 429 whose wait is longer than this is a quota, not a burst: retrying inside one request can't help.
+QUOTA_WAIT_THRESHOLD_S = 300.0
+_DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s*$")
+
+
+def _retry_delay_s(details: list[Any]) -> float | None:
+    """The wait Google suggests, from the google.rpc.RetryInfo detail ("22305.6s")."""
+    for detail in details:
+        if isinstance(detail, dict) and str(detail.get("@type", "")).endswith("google.rpc.RetryInfo"):
+            match = _DURATION.match(str(detail.get("retryDelay", "")))
+            if match:
+                return float(match.group(1))
+    return None
+
+
+def _is_daily_quota(details: list[Any]) -> bool:
+    """True when a google.rpc.QuotaFailure violation names a per-day quota."""
+    for detail in details:
+        if isinstance(detail, dict) and str(detail.get("@type", "")).endswith("google.rpc.QuotaFailure"):
+            for violation in detail.get("violations") or []:
+                if "perday" in str(violation.get("quotaId", "")).lower():
+                    return True
+    return False
+
+
+def wait_phrase(seconds: float) -> str:
+    """Human wording for a wait: 'about 6 hours', 'about 25 minutes', 'about a minute'."""
+    if seconds >= 5400:
+        return f"about {round(seconds / 3600)} hours"
+    if seconds >= 3000:
+        return "about an hour"
+    if seconds >= 90:
+        return f"about {round(seconds / 60)} minutes"
+    return "about a minute"
 
 
 class GeminiClient:
@@ -172,13 +214,26 @@ class GeminiClient:
     @staticmethod
     def _map_http_error(resp: httpx.Response) -> LLMError:
         try:
-            message = resp.json().get("error", {}).get("message", "")
+            body = resp.json()
         except ValueError:
-            message = resp.text[:300]
+            body = {"error": {"message": resp.text[:300]}}
+        error = body.get("error") if isinstance(body, dict) else None
+        error = error if isinstance(error, dict) else {}
+        message = str(error.get("message", ""))
+        details = error.get("details") if isinstance(error.get("details"), list) else []
         status = resp.status_code
         detail = f"gemini HTTP {status}: {message}"[:600]
         if status == 429:
-            return LLMRateLimited(detail, retry_after_s=_seconds(resp.headers.get("retry-after")))
+            wait = _seconds(resp.headers.get("retry-after"))
+            wait = wait if wait is not None else _retry_delay_s(details)
+            daily = _is_daily_quota(details) or "per day" in message.lower()
+            if daily or (wait is not None and wait > QUOTA_WAIT_THRESHOLD_S):
+                when = f"It resets in {wait_phrase(wait)}." if wait is not None else \
+                    "Daily limits reset at midnight Pacific time."
+                return LLMQuotaExhausted(detail, retry_after_s=wait, user_message=(
+                    f"The AI service's request limit has been reached. {when} To continue sooner, "
+                    "enable billing or choose a model with a higher limit in Google AI Studio."))
+            return LLMRateLimited(detail, retry_after_s=wait)
         if status in (401, 403):
             return LLMAuthError(detail)
         if status == 408 or status == 504:
